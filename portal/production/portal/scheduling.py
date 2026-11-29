@@ -63,7 +63,7 @@ def week(request):
     suppliers=coverage(Subcontractor.objects.all(),loc)
     if request.GET.get('trade'): suppliers=suppliers.filter(trades__name=request.GET['trade'])
     if request.GET.get('subcontractor'): suppliers=suppliers.filter(pk=uuid.UUID(request.GET['subcontractor']))
-    teams=SubcontractorTeam.objects.filter(subcontractor__in=suppliers).select_related('subcontractor')
+    teams=SubcontractorTeam.objects.filter(subcontractor__in=suppliers).filter(Q(subcontractor__removed_at=None)|Q(appointments__starts_at__gte=datetime.combine(start,time.min,tzinfo=TZ),appointments__starts_at__lt=datetime.combine(end,time.min,tzinfo=TZ))).distinct().select_related('subcontractor')
     if request.GET.get('team'): teams=teams.filter(pk=uuid.UUID(request.GET['team']))
     props=filter_properties(Property.objects.all(),loc)
     qs=appointments().filter(team__in=teams,assignment__request__property__in=props,
@@ -83,8 +83,8 @@ def week(request):
         'appointments':[appointment_data(a) for a in qs.order_by('starts_at','pk')],
         'provinces':list(Province.objects.values('id','name')),'cities':list(City.objects.values('id','name','province_id')),
         'trades':list(TradeCategory.objects.values_list('name',flat=True)),
-        'suppliers':[{'id':str(s.pk),'name':s.name} for s in Subcontractor.objects.all()],
-        'all_teams':[{'id':str(t.pk),'name':t.name,'subcontractor':str(t.subcontractor_id)} for t in SubcontractorTeam.objects.filter(active=True,subcontractor__active=True,subcontractor__archived=False)],
+        'suppliers':[{'id':str(s.pk),'name':s.name} for s in Subcontractor.objects.filter(removed_at=None)],
+        'all_teams':[{'id':str(t.pk),'name':t.name,'subcontractor':str(t.subcontractor_id)} for t in SubcontractorTeam.objects.filter(active=True,subcontractor__active=True,subcontractor__archived=False,subcontractor__removed_at=None)],
         'jobs':[{'id':str(j.pk),'reference':j.reference,'title':j.title,'property':j.property.address,'version':j.version} for j in jobs.select_related('property')[:100]],
         'job_count':jobs.count(),'can_override':request.user.is_superuser})
 
@@ -234,7 +234,7 @@ def monday(request):
         'outstanding_total':f'{total:.2f}','overdue_total':f'{overdue:.2f}',
         'agencies':list(Agency.objects.values('id','name')),
         'jobs':[{'id':str(j.pk),'name':j.reference} for j in MaintenanceRequest.objects.filter(invoices__subcontractor__isnull=False).distinct()],
-        'suppliers':[{'id':str(s.pk),'name':s.name} for s in Subcontractor.objects.all()],
+        'suppliers':[{'id':str(s.pk),'name':s.name} for s in Subcontractor.objects.filter(removed_at=None)],
         'results':[dict(invoice_data(i,request.user),supplier_name=i.subcontractor.name,job=str(i.request_id),
             job_number=i.request.reference,overdue=i.document_status=='active' and i.amount-i.paid_amount+i.refunded_amount>0 and i.due_date<today,attention=i.reconciliation_required)
             for i in qs.select_related('subcontractor').order_by('due_date','pk')[(page-1)*50:page*50]]})

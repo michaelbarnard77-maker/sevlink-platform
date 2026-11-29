@@ -80,7 +80,7 @@ def eligible(prop):
     if prop.suburb_id:
         loc['suburb'] = prop.suburb
     # Unknown suburb must not match a suburb-only contractor.
-    qs = Subcontractor.objects.filter(active=True, archived=False)
+    qs = Subcontractor.objects.filter(active=True, archived=False, removed_at=None)
     query = Q(provinces=loc['province']) | Q(cities=loc['city'])
     if 'suburb' in loc:
         query |= Q(suburbs=loc['suburb'])
@@ -128,7 +128,7 @@ def dashboard(request):
         raise ValueError
     props = filter_properties(Property.objects.select_related('agency', 'city__province'), loc)
     jobs = MaintenanceRequest.objects.filter(property__in=props).select_related('property__agency', 'property__city__province')
-    contractors = coverage(Subcontractor.objects.all(), loc)
+    contractors = coverage(Subcontractor.objects.filter(removed_at=None), loc)
     search = request.GET.get('search', '').strip()
     if len(search) > 180: raise ValueError
     if search:
@@ -184,6 +184,7 @@ def contractor(request):
         else:
             item = Subcontractor(created_by=request.user)
         old = (item.active, *(set(getattr(item,k).values_list('pk',flat=True)) for k in areas)) if not item._state.adding else None
+        if item.removed_at: raise ValueError
         if item.archived and data['active']: raise ValueError
         item.name = data['name'].strip(); item.active = data['active']
         if old: item.version += 1

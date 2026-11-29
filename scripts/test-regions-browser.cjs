@@ -95,6 +95,20 @@ process.stdin.on('end', async () => {
     await page.getByRole('button',{name:'Close',exact:true}).click();
     await page.locator('#nav [data-view=regions]').click();
     await page.getByRole('heading',{name:'Compliance expiry alerts (1)',exact:true}).waitFor();
+    // Remove an actual supplier with assignments, booking, PDF and partial payment.
+    page.once('dialog',dialog=>dialog.dismiss());
+    await page.locator(`[data-remove-supplier="${ids.partner}"]`).click();
+    assert.equal(await page.locator(`[data-remove-supplier="${ids.partner}"]`).count(),1);
+    page.once('dialog',dialog=>dialog.accept());
+    await page.locator(`[data-remove-supplier="${ids.partner}"]`).click();
+    await page.locator(`[data-remove-supplier="${ids.partner}"]`).waitFor({state:'detached'});
+    const retained=await(await page.request.get(url+`/api/maintenance/operations/subcontractors/${ids.partner}/`)).json();
+    assert.equal(retained.removed,true);
+    assert(retained.assignments.length>0);
+    assert.equal(Number(retained.invoices[0].paid_amount),200);
+    assert.equal(retained.documents.length,1);
+    const filtered=await(await page.request.get(url+'/api/maintenance/operations/regions/?status=archived')).json();
+    assert(!filtered.subcontractors.results.some(s=>s.id===ids.partner));
     assert.equal(await page.evaluate(() => indexedDB.databases().then(d => d.length)),0);
     await context.close();
     const pm = await browser.newContext();

@@ -716,6 +716,7 @@ class Subcontractor(models.Model):
     name = models.CharField(max_length=180)
     active = models.BooleanField(default=True)
     archived = models.BooleanField(default=False)
+    removed_at = models.DateTimeField(null=True, blank=True, editable=False)
     contact_person = models.CharField(max_length=180, blank=True)
     telephone = models.CharField(max_length=40, blank=True)
     whatsapp = models.CharField(max_length=40, blank=True)

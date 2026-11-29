@@ -59,7 +59,7 @@ def document_data(d):
 
 
 def compliance_alerts():
-    qs = ComplianceDocument.objects.filter(replacement__isnull=True,
+    qs = ComplianceDocument.objects.filter(subcontractor__removed_at__isnull=True, replacement__isnull=True,
         expires_on__lte=timezone.localdate()+timedelta(days=30)).order_by('expires_on', 'pk')
     return {'count': qs.count(), 'items': [dict(document_data(d), subcontractor=str(d.subcontractor_id),
         name=d.subcontractor.name) for d in qs.select_related('subcontractor')[:50]]}
@@ -84,6 +84,28 @@ class ProfileForm(forms.ModelForm):
 
 
 @operations_only
+@require_POST
+def remove(request, subcontractor_id):
+    data = payload(request, ('version',))
+    if set(data) != {'version'} or type(data['version']) is not int:
+        raise ValueError
+    with transaction.atomic():
+        item = get_object_or_404(Subcontractor.objects.select_for_update(), pk=subcontractor_id)
+        if item.removed_at:
+            return JsonResponse({'removed': True, 'id': str(item.pk)})
+        if item.version != data['version']:
+            return JsonResponse({'error': 'Subcontractor changed. Refresh before removing.'}, status=409)
+        item.removed_at = timezone.now()
+        item.active = False
+        item.archived = True
+        item.version += 1
+        item.save(update_fields=['removed_at', 'active', 'archived', 'version'])
+        flag_assignments(request.user, 'Subcontractor removed — review existing allocation and bookings', subcontractor=item)
+        audit(item, request.user, 'Subcontractor removed', history_retained=True)
+    return JsonResponse({'removed': True, 'id': str(item.pk)})
+
+
+@operations_only
 @require_http_methods(['GET', 'POST'])
 def profile(request, subcontractor_id):
     if request.method == 'POST':
@@ -103,6 +125,8 @@ def profile(request, subcontractor_id):
             item = get_object_or_404(Subcontractor.objects.select_for_update(), pk=subcontractor_id)
             if item.version != data['version']:
                 return JsonResponse({'error': 'Profile changed; refresh before saving.'}, status=409)
+            if item.removed_at:
+                return JsonResponse({'error': 'This subcontractor has been removed. Historical records remain available.'}, status=409)
             old_status = (item.active, item.archived)
             form = ProfileForm({k:data[k] for k in ProfileForm.Meta.fields}, instance=item)
             if not form.is_valid():
@@ -119,7 +143,7 @@ def profile(request, subcontractor_id):
     data['invoices'] = [dict(invoice_data(i,request.user),job=str(i.request_id)) for i in item.supplier_invoices.all()]
     data['invoice_jobs'] = [{'id':str(j.pk),'title':j.title} for j in MaintenanceRequest.objects.filter(assignments__subcontractor=item).distinct()]
     data.update({k:getattr(item,k) for k in ProfileForm.Meta.fields})
-    data.update(version=item.version, status='archived' if item.archived else 'active' if item.active else 'inactive',
+    data.update(removed=bool(item.removed_at), version=item.version, status='archived' if item.archived else 'active' if item.active else 'inactive',
         trades=list(item.trades.values_list('pk',flat=True)), trade_options=list(TradeCategory.objects.values_list('pk',flat=True)),
         teams=[team_data(t) for t in item.teams.all()],
         documents=[document_data(d) for d in item.compliance_documents.all()],
@@ -333,7 +357,7 @@ def save_appointment(user,subcontractor_id,data,attendance_authorised=False,asse
         if not a.team_id: return JsonResponse({'error':'Assign a team before recording an appointment.'},status=400)
         t=SubcontractorTeam.objects.select_for_update().get(pk=a.team_id)
         manual=phone_confirmed and attendance_authorised
-        if not item.active or item.archived or not t.active or (not manual and not valid_window(t,start,end)): raise ValueError
+        if item.removed_at or not item.active or item.archived or not t.active or (not manual and not valid_window(t,start,end)): raise ValueError
         if not current_assignments().filter(pk=a.pk).exists() or a.request.status in ('completed','cancelled','closed') or a.reviews.filter(resolution__isnull=True).exists():
             return JsonResponse({'error':'Assignment changed, closed or requires Operations review.'},status=409)
         if not manual and not eligible(a.request.property).filter(pk=item.pk).exists(): raise ValueError
