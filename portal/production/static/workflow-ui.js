@@ -152,7 +152,7 @@ window.SevlinkWorkflowUI = (() => {
       button.id='job-tab-'+key;button.setAttribute('aria-controls','job-panel-'+key);const panel=document.createElement('section');panel.id='job-panel-'+key;panel.setAttribute('aria-labelledby',button.id);panel.dataset.tabPanel=key;panel.className='workflow-tab-panel';panel.setAttribute('role','tabpanel');panels[key]=panel;modal.append(panel);
       updateBadge(key);
     }
-    const back=document.createElement('button');back.className='back-link';back.textContent='← Back to jobs';back.onclick=()=>modal.close();modal.prepend(back);
+    const back=document.createElement('button');back.className='back-button job-back-button';back.textContent='Back to jobs';back.onclick=()=>modal.close();modal.prepend(back);
     const summary=document.createElement('section');summary.className='job-summary';modal.insertBefore(summary,nav);let inSummary=true;
     let group='overview';
     for(const element of children){

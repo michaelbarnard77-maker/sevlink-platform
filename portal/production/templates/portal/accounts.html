@@ -1,5 +1,5 @@
 {% extends 'portal/base.html' %}{% block content %}
-{% if user.is_superuser %}<a href="{% url 'maintenance_workspace' %}?view=agencies">← Back to agencies</a>{% endif %}
+{% if user.is_superuser %}<a class="back-button" href="{% url 'maintenance_workspace' %}?view=agencies">Back to agencies</a>{% endif %}
 <h1>{{ agency.name }} · Account access</h1>
 {% if user.is_superuser and agency.kind == 'agency' %}<p><a class="button" href="{% url 'owner_invite_pm' agency.pk %}">+ Invite property manager / agent</a></p>{% endif %}
 <p>Changes preserve historical jobs and financial records. Moving out removes access to that property's jobs. Deactivation also removes PM allocations; reactivation does not restore them automatically.</p>

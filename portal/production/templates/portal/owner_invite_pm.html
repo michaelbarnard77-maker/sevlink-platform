@@ -1,6 +1,6 @@
 {% extends 'portal/base.html' %}{% block content %}
 <section class="panel form">
-<a href="{% url 'agency_accounts' agency.pk %}">← Back to agency</a>
+<a class="back-button" href="{% url 'agency_accounts' agency.pk %}">Back to agency</a>
 <span class="eyebrow">SEVLINK ONBOARDING</span>
 <h1>Invite property manager / agent</h1>
 <p><strong>{{ agency.name }}</strong></p>
