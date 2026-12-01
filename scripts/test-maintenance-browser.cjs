@@ -176,7 +176,9 @@ process.stdin.on('end', async () => {
     await page.getByRole('button', {name:'Operations notifications', exact:true}).click();
     await page.getByRole('heading', {name:'Operations notifications', exact:true}).waitFor();
     const readItem=await page.locator('#modal .notificationRead').first().getAttribute('data-id');
+    const readSaved=page.waitForResponse(r=>r.url().includes('/notifications/'+readItem+'/')&&r.request().method()==='POST');
     await page.getByRole('button', {name:'Mark read', exact:true}).first().click();
+    assert.equal((await readSaved).status(),200);
     await page.locator(`[data-notification-item="${readItem}"]`).waitFor({state:'detached'});
     const inboxHistory=await(await page.request.get(url+'/api/maintenance/notifications/')).json();
     assert.equal(inboxHistory.items.find(item=>String(item.id)===readItem).read,true,'Read state persists while the unread-only view hides the item');
@@ -252,7 +254,7 @@ process.stdin.on('end', async () => {
     await refund.locator('[name=reference]').fill('PRIVATE FINANCIAL refund');
     await refund.locator('[name=reason]').fill('PRIVATE FINANCIAL reason');
     await refund.locator('[name=confirmation]').fill('REFUND');
-    await refund.getByRole('button',{name:'Record manual refund',exact:true}).click();
+    assert.deepEqual(await refund.evaluate(f=>[...f.elements].filter(e=>e.willValidate&&!e.validity.valid).map(e=>({name:e.name,value:e.value,message:e.validationMessage}))),[],'Refund fields must be valid');const refundResponse=page.waitForResponse(r=>r.url().includes('/refunds/')&&r.request().method()==='POST');await refund.getByRole('button',{name:'Record manual refund',exact:true}).click();const refundSaved=await refundResponse;assert.equal(refundSaved.status(),201,await refundSaved.text());
     await page.getByText('Manual refund ZAR 100.00', {exact:false}).first().waitFor();
     await page.getByRole('tab',{name:'Invoices',exact:true}).click();
     await page.locator('.invoiceVoid [name=reason]').fill('PRIVATE FINANCIAL invoice correction');
